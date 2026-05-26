@@ -1,0 +1,83 @@
+# Architecture Decisions
+
+A log of significant technical choices made while building this project, with the alternatives considered and the reasoning behind each. Maintained as decisions are made, not retroactively.
+
+## Infrastructure
+
+### Docker Compose for the dev environment
+**Decision:** All services (MySQL, FastAPI, Streamlit) run as containers orchestrated by Docker Compose.
+**Alternatives:** Local installs of MySQL and Python; a Vagrant/VM setup.
+**Why:** Reproducibility. Anyone who clones the repo runs `docker compose up` and gets an identical environment in minutes. Eliminates "works on my machine" issues across the 11-person team. The same artifact pattern scales to production deployment (ECS, Cloud Run, Kubernetes) without rewrites.
+
+### Pinned dependency versions
+**Decision:** Every dependency in `requirements.txt` pinned to an exact version (e.g., `fastapi==0.115.0`).
+**Alternatives:** Floating versions (`fastapi>=0.115`) or no pinning.
+**Why:** Six months from now, a library publishes a breaking change. Pinned versions keep our build reproducible. Floating versions mean the next teammate to install dependencies gets a different — possibly broken — environment.
+
+### Secrets in `.env`, never in code
+**Decision:** Database credentials live in a `.env` file, git-ignored. A `.env.example` is committed to document required variables.
+**Alternatives:** Hardcoding credentials in source.
+**Why:** Credentials must never appear in git history. The `.env.example` pattern documents required variables for new contributors without exposing the values.
+
+## Backend
+
+### FastAPI as the web framework
+**Decision:** FastAPI for the REST backend.
+**Alternatives:** Flask (older, less structured), Django REST Framework (heavier), or skipping a backend entirely with Streamlit talking directly to MySQL.
+**Why:** Native async support, automatic OpenAPI/Swagger documentation, built-in Pydantic validation, strong type-hint integration. Fast enough for IoT-scale data. Separating the backend from the UI means the Streamlit frontend can be swapped for React later without touching data access logic.
+
+### SQLAlchemy as the ORM
+**Decision:** SQLAlchemy 2.x for database access via Python model classes.
+**Alternatives:** Raw SQL via PyMySQL; lighter ORMs like Peewee or Tortoise; SQLModel (a SQLAlchemy wrapper).
+**Why:** Industry standard for Python. Mature ecosystem. Integrates cleanly with Alembic. Makes complex queries readable and schema refactors safe.
+
+### `pool_pre_ping=True` on the engine
+**Decision:** Pre-ping every database connection before using it.
+**Alternatives:** Default behavior (no pre-ping).
+**Why:** MySQL silently drops idle connections after a timeout. Without pre-ping, the next query on a stale connection fails with cryptic errors. The pre-ping costs microseconds but eliminates an entire class of intermittent bugs.
+
+### Alembic for schema migrations
+**Decision:** All schema changes go through Alembic migrations, not a manually maintained `schema.sql`.
+**Alternatives:** A single `schema.sql` file run with `mysql < schema.sql`.
+**Why:** Versioned, reversible, reviewable schema changes. The `alembic_version` table tracks what's been applied so deployments can roll forward (or back) safely. A schema file works on day one but breaks the moment you need to change anything with data already in the database.
+
+## Data Modeling
+
+### Soft-delete instead of hard-delete
+**Decision:** Records aren't removed. An `is_deleted` boolean is set, and all queries filter on `is_deleted == False`.
+**Alternatives:** Hard-delete (actually removing rows).
+**Why:** This is a fleet management system tied to audit-relevant telemetry data. Losing a device record means losing the link to its historical recordings, customer assignment, and service history. Soft-delete preserves the data while hiding it from operational queries. Reversible mistakes instead of irreversible ones.
+
+### `created_at` and `updated_at` on every table
+**Decision:** Audit timestamps on all entity tables, populated by MySQL via `server_default=func.now()` and `onupdate=func.now()`.
+**Alternatives:** No timestamps; or timestamps set by Python before each insert.
+**Why:** Knowing when records were created and last modified is invaluable for debugging, support, and compliance. Server-side defaults mean a single source of truth (the database) handles time, regardless of which client wrote the record.
+
+## API Design
+
+### Separate `Create`, `Update`, and `Response` schemas
+**Decision:** Each entity has distinct Pydantic schemas for input vs. output.
+**Alternatives:** A single schema reused everywhere.
+**Why:** Input and output legitimately differ. A `Response` includes `id`, `created_at`, `is_deleted` — a `Create` payload must not allow these. An `Update` payload makes all fields optional for partial updates. A shared schema can't express any of this. Also a security pattern: sensitive fields like password hashes on a future user model can never accidentally appear in a response.
+
+### `models/`, `schemas/`, `routers/` as separate folders
+**Decision:** Each entity's database model, validation schemas, and HTTP routes live in different folders.
+**Alternatives:** Everything for an entity in one file, or mixing layers freely.
+**Why:** Each layer has one job: models describe the database, schemas describe the API contract, routers describe HTTP behavior. Keeping them separate makes them easy to find, easy to refactor, and easy to swap. Changing the database engine should not require touching the API contract.
+
+### Soft-delete enforced at the router, not via clever model magic
+**Decision:** The model has an `is_deleted` flag. The DELETE endpoint flips it. Every query explicitly filters on it.
+**Alternatives:** SQLAlchemy event hooks intercepting `db.delete()`, or a base class overriding delete behavior.
+**Why:** Explicit beats clever. Reading the router makes the soft-delete behavior immediately visible. Magic overrides hide behavior and surprise future maintainers.
+
+### Dependency injection for database sessions
+**Decision:** Endpoints receive their database session via FastAPI's `Depends(get_db)` mechanism.
+**Alternatives:** Creating sessions manually inside each endpoint, or using a global session.
+**Why:** Each request gets a fresh, isolated session that's automatically cleaned up at the end. Eliminates connection leaks and makes the endpoint testable — tests can inject a mock session without touching the real database.
+
+## Frontend
+
+### Streamlit for the demo client (for now)
+**Decision:** Streamlit as the demo UI, consuming the FastAPI backend over HTTP.
+**Alternatives:** A React frontend from day one.
+**Why:** Scope. The two-week prototype window is too tight to build a polished React frontend alongside everything else. Streamlit proves the backend works end-to-end with hours of UI work instead of days. Because Streamlit talks to FastAPI over HTTP (not directly to MySQL), it can be replaced with React later without backend changes — the API contract is the only coupling.

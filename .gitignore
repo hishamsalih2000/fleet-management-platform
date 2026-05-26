@@ -4,13 +4,22 @@
 # Python
 __pycache__/
 *.pyc
+*.pyo
 .venv/
 *.egg-info/
+
+# Testing (for when we add it)
+.pytest_cache/
+.coverage
+htmlcov/
 
 # IDE
 .vscode/
 .idea/
 .DS_Store
 
-# Docker
+# Logs
+*.log
+
+# Docker (insurance — see note below)
 mysql_data/

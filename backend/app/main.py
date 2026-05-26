@@ -1,11 +1,12 @@
-import os
 from fastapi import FastAPI
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
+
+from app.database import engine
+from app.routers import customers
 
 app = FastAPI(title="Fleet Management API")
 
-DATABASE_URL = os.getenv("DATABASE_URL")
-engine = create_engine(DATABASE_URL)
+app.include_router(customers.router)
 
 
 @app.get("/health")

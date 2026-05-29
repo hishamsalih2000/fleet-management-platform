@@ -6,7 +6,7 @@ from sqlalchemy import pool
 from alembic import context
 import os
 from app.database import Base
-from app.models import customer, location  # noqa: F401 - registers the model with Base
+from app.models import customer, location, device_type  # noqa: F401 - registers the model with Base
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

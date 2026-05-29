@@ -128,3 +128,8 @@ docker compose exec backend alembic revision --autogenerate -m "message"
 The crucial mental model: docker compose down removes the containers but keeps the named volume. Your customers, locations, alembic_version — all preserved. Next docker compose up -d is your exact previous state.
 The nuclear option — don't run this casually:
 bashdocker compose down -v
+
+### JSON columns for list-valued fields
+**Decision:** Catalog fields that are naturally lists of short strings (`supported_protocols`, `supported_interfaces`, `export_formats`) are stored as JSON arrays in a single column.
+**Alternatives:** Comma-separated strings in a `VARCHAR`, or separate junction tables (e.g., `device_type_protocols`).
+**Why:** Junction tables would be the textbook-normalized answer, but they triple the schema complexity for data that's read together and almost never queried individually. Comma-separated strings lose structure and are awkward to parse. MySQL's native JSON type preserves structure, maps cleanly to Python lists via SQLAlchemy and Pydantic, and stays queryable if we ever need to (`JSON_CONTAINS`). The right tool for catalog-style metadata.

@@ -2,11 +2,12 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from app.database import engine
-from app.routers import customers
+from app.routers import customers, locations
 
 app = FastAPI(title="Fleet Management API")
 
 app.include_router(customers.router)
+app.include_router(locations.router)
 
 
 @app.get("/health")

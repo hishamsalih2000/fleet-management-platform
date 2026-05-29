@@ -81,3 +81,50 @@ A log of significant technical choices made while building this project, with th
 **Decision:** Streamlit as the demo UI, consuming the FastAPI backend over HTTP.
 **Alternatives:** A React frontend from day one.
 **Why:** Scope. The two-week prototype window is too tight to build a polished React frontend alongside everything else. Streamlit proves the backend works end-to-end with hours of UI work instead of days. Because Streamlit talks to FastAPI over HTTP (not directly to MySQL), it can be replaced with React later without backend changes — the API contract is the only coupling.
+
+### Bidirectional relationships via `back_populates`
+**Decision:** SQLAlchemy relationships use `back_populates` on both sides (e.g., `Customer.locations` ↔ `Location.customer`).
+**Alternatives:** `backref` (auto-creates the inverse), or no relationship at all.
+**Why:** `back_populates` is explicit — both sides are visible in their own model file, so a developer reading either model knows the full picture. `backref` is more magical and harder to grep for. No relationship at all means joining by hand every time, which doesn't scale.
+
+### Foreign-key validation in app code, not just at the DB
+**Decision:** Endpoints that accept a foreign-key ID look up the referenced row before inserting.
+**Alternatives:** Relying solely on the database's foreign-key constraint to reject invalid IDs.
+**Why:** The DB will reject, but it returns a 500-class integrity error with a message about constraint names — useless to API consumers. Validating in code lets us return a clean 400 with a meaningful message ("Customer X does not exist"). The DB constraint stays as a backstop in case the app logic is bypassed.
+
+### Indexes on foreign-key columns
+**Decision:** `index=True` on every foreign-key column.
+**Alternatives:** No index; index only when queries get slow.
+**Why:** Almost every FK column is used to filter or join. Without an index, those queries scan the whole table. The cost of the index is trivial; the cost of not having it shows up later as mysterious slowness.
+
+
+Restart cheat sheet
+Save this somewhere — you'll use these constantly:
+bash# Stop everything. Containers removed, data preserved in the volume.
+docker compose down
+
+# Bring everything back exactly where you left off.
+docker compose up -d
+
+# Soft restart without recreating containers (faster, for minor hiccups).
+docker compose restart
+
+# Rebuild after changing requirements.txt or Dockerfile.
+docker compose up -d --build
+
+# Check what's running.
+docker compose ps
+
+# Tail logs (Ctrl+C to exit, container keeps running).
+docker compose logs -f backend
+docker compose logs -f db
+
+# Open a shell inside the backend container.
+docker compose exec backend bash
+
+# Run Alembic without entering the container.
+docker compose exec backend alembic upgrade head
+docker compose exec backend alembic revision --autogenerate -m "message"
+The crucial mental model: docker compose down removes the containers but keeps the named volume. Your customers, locations, alembic_version — all preserved. Next docker compose up -d is your exact previous state.
+The nuclear option — don't run this casually:
+bashdocker compose down -v

@@ -13,7 +13,8 @@ from app.models import (
     device, 
     device_interface,
     device_module,
-    service
+    service,
+    user
 ) # noqa: F401 - registers the model with Base
 
 # this is the Alembic Config object, which provides

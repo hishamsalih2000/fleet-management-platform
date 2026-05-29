@@ -9,7 +9,8 @@ from app.routers import (
     devices,
     device_interfaces,
     device_modules,
-    services
+    services,
+    auth
 )
 
 app = FastAPI(title="Fleet Management API")
@@ -21,6 +22,7 @@ app.include_router(devices.router)
 app.include_router(device_interfaces.router)
 app.include_router(device_modules.router)
 app.include_router(services.router)
+app.include_router(auth.router)
 
 @app.get("/health")
 def health_check():

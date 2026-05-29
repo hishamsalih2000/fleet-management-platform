@@ -148,3 +148,23 @@ bashdocker compose down -v
 **Decision:** When a POST fails because a unique field already exists (e.g., serial number), return `409 Conflict`, not `400 Bad Request`.
 **Alternatives:** `400 Bad Request`; let the database raise a 500-class integrity error.
 **Why:** `400` means "your request is malformed"; `409` specifically means "your request is well-formed but conflicts with current resource state." Clients (and middleware, retry logic, monitoring) react differently to these codes. Using the right status is small but signals API craftsmanship — and matches what every well-known REST API (Stripe, GitHub, etc.) does.
+
+### bcrypt for password hashing
+**Decision:** Passwords are hashed with bcrypt (via `passlib`) before storage. The plaintext password is never persisted.
+**Alternatives:** SHA-256, MD5, plaintext, or storing passwords reversibly.
+**Why:** bcrypt is intentionally slow (configurable work factor) and salted automatically, making brute-force attacks impractical even if the database is dumped. General-purpose hashes like SHA-256 are far too fast for password storage. Plaintext is malpractice. Reversible encryption means a leaked key compromises every account.
+
+### JWT for stateless authentication
+**Decision:** After login, clients receive a signed JWT containing username and role. Endpoints validate the signature on every request.
+**Alternatives:** Server-side sessions stored in Redis or the database; opaque tokens looked up per request.
+**Why:** JWTs are stateless — the server doesn't need to remember anything between requests, so scaling horizontally requires no shared session store. The signature ensures the token wasn't tampered with. For an internal fleet management tool with short-lived tokens (60 min), the trade-off (no easy revocation) is acceptable. If revocation becomes critical, we can add a token blocklist later without rewriting the auth flow.
+
+### Role-based access via composable dependencies
+**Decision:** Endpoints require auth by adding `Depends(get_current_user)`, and require admin specifically by adding `Depends(require_admin)`. `require_admin` itself depends on `get_current_user`.
+**Alternatives:** Checking roles manually inside each endpoint; middleware that inspects every request URL.
+**Why:** FastAPI's dependency system makes the access policy visible in the function signature — anyone reading `def delete_device(..., admin: User = Depends(require_admin))` immediately knows what's required. Middleware hides this. Manual checks are easy to forget and inconsistent across endpoints. Composing dependencies (`require_admin` builds on `get_current_user`) avoids duplicating logic.
+
+### Bootstrap script for the first admin
+**Decision:** The first admin user is created via a one-off CLI script, not an API endpoint.
+**Alternatives:** Allowing public `/auth/register`; auto-creating an admin on first boot.
+**Why:** A public registration endpoint means anyone on the internet can create accounts — unacceptable for an internal tool. Auto-creating an admin on first boot leaves a default credential lying around. A CLI script run by a human ensures the first admin has a real, chosen password and is created intentionally. After that, the admin uses the protected `/users` endpoint to create everyone else.

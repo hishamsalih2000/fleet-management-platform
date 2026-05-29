@@ -16,4 +16,5 @@ class Customer(Base):
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
+    # Relationship to Locations
     locations = relationship("Location", back_populates="customer")

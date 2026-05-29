@@ -133,3 +133,18 @@ bashdocker compose down -v
 **Decision:** Catalog fields that are naturally lists of short strings (`supported_protocols`, `supported_interfaces`, `export_formats`) are stored as JSON arrays in a single column.
 **Alternatives:** Comma-separated strings in a `VARCHAR`, or separate junction tables (e.g., `device_type_protocols`).
 **Why:** Junction tables would be the textbook-normalized answer, but they triple the schema complexity for data that's read together and almost never queried individually. Comma-separated strings lose structure and are awkward to parse. MySQL's native JSON type preserves structure, maps cleanly to Python lists via SQLAlchemy and Pydantic, and stays queryable if we ever need to (`JSON_CONTAINS`). The right tool for catalog-style metadata.
+
+### Nested response schemas with "brief" sub-models
+**Decision:** Device responses embed minimal `DeviceTypeBrief` and `LocationBrief` schemas with only the fields a UI needs to display.
+**Alternatives:** Return only foreign-key IDs (forcing the client to make extra calls); embed the full nested objects (response bloat, accidental data exposure).
+**Why:** Devices are useless without their type and location context, but embedding the full DeviceType (with JSON arrays of protocols, etc.) makes responses heavy and may leak fields we don't want clients to see. Brief sub-schemas give a controlled, opinionated view of what each related entity contributes to the parent's response.
+
+### Eager loading with `joinedload` for nested responses
+**Decision:** Endpoints that return entities with nested relationships use `.options(joinedload(...))` to load related rows in the same query.
+**Alternatives:** Default lazy loading; manual joins; `selectinload`.
+**Why:** Without eager loading, Pydantic accessing `device.device_type` during serialization triggers a separate SQL query — once per device. For a 100-device list, that's 201 queries instead of 1 (the N+1 problem). `joinedload` solves it with a single SQL JOIN. `selectinload` is the alternative for collections (one query for parents + one query for all children), but for many-to-one relationships like ours, `joinedload` is the right tool.
+
+### 409 Conflict for duplicate unique values
+**Decision:** When a POST fails because a unique field already exists (e.g., serial number), return `409 Conflict`, not `400 Bad Request`.
+**Alternatives:** `400 Bad Request`; let the database raise a 500-class integrity error.
+**Why:** `400` means "your request is malformed"; `409` specifically means "your request is well-formed but conflicts with current resource state." Clients (and middleware, retry logic, monitoring) react differently to these codes. Using the right status is small but signals API craftsmanship — and matches what every well-known REST API (Stripe, GitHub, etc.) does.

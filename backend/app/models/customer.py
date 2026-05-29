@@ -18,3 +18,6 @@ class Customer(Base):
 
     # Relationship to Locations
     locations = relationship("Location", back_populates="customer")
+
+    # Relationship to Services
+    services = relationship("Service", back_populates="customer")

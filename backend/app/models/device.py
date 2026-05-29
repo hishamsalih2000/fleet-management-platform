@@ -42,3 +42,5 @@ class Device(Base):
     # Relationships
     device_type = relationship("DeviceType", back_populates="devices")
     location = relationship("Location", back_populates="devices")
+    interfaces = relationship("DeviceInterface", back_populates="device")
+    modules = relationship("DeviceModule", back_populates="device")

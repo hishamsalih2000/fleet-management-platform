@@ -193,3 +193,8 @@ bashdocker compose down -v
 **Decision:** Demo data is loaded via a Python script that uses our SQLAlchemy models and checks each entity by natural key before insertion.
 **Alternatives:** A static `seed_data.sql` file applied with `mysql <`; an Alembic data migration; loading from a CSV/JSON fixture.
 **Why:** Three reasons. (1) Demo *users* need bcrypt-hashed passwords, which can't happen in a SQL file without pre-hashing externally. (2) The script must be re-runnable — running it twice should be a no-op, not a constraint violation. The natural-key idempotency pattern handles that cleanly. (3) Using the actual models guarantees the seed data stays valid as the schema evolves: any model change that breaks the seed script catches a real bug. SQL fixtures drift silently as the schema changes around them.
+
+### Streamlit client communicates with FastAPI over HTTP only
+**Decision:** The Streamlit frontend makes only HTTP calls to the FastAPI backend. It never connects to MySQL directly.
+**Alternatives:** Letting Streamlit query MySQL with its own SQLAlchemy session.
+**Why:** This is the boundary that makes the architecture portable. Replacing Streamlit with React, a mobile app, or any other client requires zero changes to the backend — only re-implementing the HTTP calls on the new client. Direct DB access from the UI would couple presentation logic to the schema, replicate auth/RBAC logic across layers, and lose the contract that the API enforces. The slight extra latency of an HTTP hop (microseconds, same Docker network) is irrelevant.

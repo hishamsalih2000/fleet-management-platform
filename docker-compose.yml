@@ -29,6 +29,17 @@ services:
     volumes:
       - ./backend:/app
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "8501:8501"
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+    command: streamlit run streamlit_app.py --server.address=0.0.0.0 --server.port=8501 --server.runOnSave=true
 
 volumes:
   mysql_data:

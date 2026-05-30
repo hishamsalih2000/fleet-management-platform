@@ -188,3 +188,8 @@ bashdocker compose down -v
 **Decision:** Password updates flow through the same `PUT /users/{id}` endpoint as other fields. The endpoint detects a `password` field in the payload, hashes it, and stores the hash separately.
 **Alternatives:** A dedicated `POST /users/{id}/change-password` endpoint requiring the old password too.
 **Why:** For an MVP with admin-managed accounts, the simpler approach fits — admins reset passwords; users don't manage their own. If self-service password changes become a requirement, we'd add a dedicated `/users/me/change-password` endpoint that requires the current password (because "user knows current password" is a different trust signal than "admin acts on user's behalf").
+
+### Idempotent Python seed script over SQL dump
+**Decision:** Demo data is loaded via a Python script that uses our SQLAlchemy models and checks each entity by natural key before insertion.
+**Alternatives:** A static `seed_data.sql` file applied with `mysql <`; an Alembic data migration; loading from a CSV/JSON fixture.
+**Why:** Three reasons. (1) Demo *users* need bcrypt-hashed passwords, which can't happen in a SQL file without pre-hashing externally. (2) The script must be re-runnable — running it twice should be a no-op, not a constraint violation. The natural-key idempotency pattern handles that cleanly. (3) Using the actual models guarantees the seed data stays valid as the schema evolves: any model change that breaks the seed script catches a real bug. SQL fixtures drift silently as the schema changes around them.

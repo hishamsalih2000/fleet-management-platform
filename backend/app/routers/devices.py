@@ -3,12 +3,18 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
+from app.dependencies import get_current_user, require_admin
 from app.models.device import Device
+from app.models.user import User
 from app.models.device_type import DeviceType
 from app.models.location import Location
 from app.schemas.device import DeviceCreate, DeviceUpdate, DeviceResponse
 
-router = APIRouter(prefix="/devices", tags=["devices"])
+router = APIRouter(
+    prefix="/devices", 
+    tags=["devices"],
+    dependencies=[Depends(get_current_user)] # auth required for every thing in this router    
+)
 
 
 @router.get("", response_model=List[DeviceResponse])
@@ -57,7 +63,11 @@ def get_device(device_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("", response_model=DeviceResponse, status_code=status.HTTP_201_CREATED)
-def create_device(payload: DeviceCreate, db: Session = Depends(get_db)):
+def create_device(
+    payload: DeviceCreate, 
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin) # admin-only
+):
     # Validate device_type exists and is active
     device_type = db.query(DeviceType).filter(
         DeviceType.id == payload.device_type_id,
@@ -110,7 +120,12 @@ def create_device(payload: DeviceCreate, db: Session = Depends(get_db)):
 
 
 @router.put("/{device_id}", response_model=DeviceResponse)
-def update_device(device_id: int, payload: DeviceUpdate, db: Session = Depends(get_db)):
+def update_device(
+    device_id: int,
+    payload: DeviceUpdate,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin) # admin-only
+):
     device = db.query(Device).filter(
         Device.id == device_id,
         Device.is_deleted == False,
@@ -139,7 +154,11 @@ def update_device(device_id: int, payload: DeviceUpdate, db: Session = Depends(g
 
 
 @router.delete("/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_device(device_id: int, db: Session = Depends(get_db)):
+def delete_device(
+    device_id: int, 
+    db: Session = Depends(get_db), 
+    _admin: User = Depends(require_admin)
+):
     device = db.query(Device).filter(
         Device.id == device_id,
         Device.is_deleted == False,

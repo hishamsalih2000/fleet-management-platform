@@ -3,7 +3,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.dependencies import get_current_user, require_admin
 from app.models.device import Device
+from app.models.user import User
 from app.models.device_interface import DeviceInterface
 from app.schemas.device_interface import (
     DeviceInterfaceCreate,
@@ -11,7 +13,11 @@ from app.schemas.device_interface import (
     DeviceInterfaceResponse,
 )
 
-router = APIRouter(prefix="/device-interfaces", tags=["device-interfaces"])
+router = APIRouter(
+    prefix="/device-interfaces", 
+    tags=["device-interfaces"],
+    dependencies=[Depends(get_current_user)] # auth required for every thing in this router    
+)
 
 
 @router.get("", response_model=List[DeviceInterfaceResponse])
@@ -37,7 +43,11 @@ def get_interface(interface_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("", response_model=DeviceInterfaceResponse, status_code=status.HTTP_201_CREATED)
-def create_interface(payload: DeviceInterfaceCreate, db: Session = Depends(get_db)):
+def create_interface(
+    payload: DeviceInterfaceCreate, 
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin) # admin-only
+):
     device = db.query(Device).filter(
         Device.id == payload.device_id,
         Device.is_deleted == False,
@@ -56,7 +66,12 @@ def create_interface(payload: DeviceInterfaceCreate, db: Session = Depends(get_d
 
 
 @router.put("/{interface_id}", response_model=DeviceInterfaceResponse)
-def update_interface(interface_id: int, payload: DeviceInterfaceUpdate, db: Session = Depends(get_db)):
+def update_interface(
+    interface_id: int,
+    payload: DeviceInterfaceUpdate,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin) # admin-only
+):
     iface = db.query(DeviceInterface).filter(
         DeviceInterface.id == interface_id,
         DeviceInterface.is_deleted == False,
@@ -73,7 +88,11 @@ def update_interface(interface_id: int, payload: DeviceInterfaceUpdate, db: Sess
 
 
 @router.delete("/{interface_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_interface(interface_id: int, db: Session = Depends(get_db)):
+def delete_interface(
+    interface_id: int, 
+    db: Session = Depends(get_db), 
+    _admin: User = Depends(require_admin)
+):
     iface = db.query(DeviceInterface).filter(
         DeviceInterface.id == interface_id,
         DeviceInterface.is_deleted == False,

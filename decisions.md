@@ -168,3 +168,23 @@ bashdocker compose down -v
 **Decision:** The first admin user is created via a one-off CLI script, not an API endpoint.
 **Alternatives:** Allowing public `/auth/register`; auto-creating an admin on first boot.
 **Why:** A public registration endpoint means anyone on the internet can create accounts — unacceptable for an internal tool. Auto-creating an admin on first boot leaves a default credential lying around. A CLI script run by a human ensures the first admin has a real, chosen password and is created intentionally. After that, the admin uses the protected `/users` endpoint to create everyone else.
+
+### Router-level dependency for authentication
+**Decision:** Each protected router declares `dependencies=[Depends(get_current_user)]` at the router level. Admin-only endpoints add `Depends(require_admin)` per endpoint.
+**Alternatives:** Adding the auth dependency to every endpoint individually; global middleware that intercepts all requests.
+**Why:** Router-level dependencies make it impossible to ship an endpoint that accidentally lacks auth — the protection is declared once and inherited. Per-endpoint declarations are repetitive and easy to forget. Global middleware would force us to maintain a path-based allowlist for unauthenticated endpoints (`/auth/login`, `/health`), which is brittle. The router-level pattern is FastAPI-idiomatic and visibly correct.
+
+### Admin lockout protection
+**Decision:** Admins cannot demote, deactivate, or delete their own accounts via the API.
+**Alternatives:** Allow self-modification freely; check for "at least one remaining admin" before any admin demotion.
+**Why:** The single biggest user-facing risk in a role-based system is locking the only admin out. "At least one remaining admin" is theoretically more flexible but harder to reason about under concurrent requests. The self-modification ban is conservative but bulletproof: the only way to remove an admin is to have another admin do it.
+
+### `/users/me` instead of `/users/{my_own_id}`
+**Decision:** The endpoint for "get the currently authenticated user's profile" is `/users/me`, not parameterized by user ID.
+**Alternatives:** Make the client pass their own user ID; combine the two cases at `/users/{id}` with a permission check.
+**Why:** Clients shouldn't have to remember their own ID to view their profile. The `/me` convention is standard across mature APIs (GitHub, Stripe, Spotify). It also keeps the authorization model clean: `/users/me` is "any authenticated user, returning *their* row," while `/users/{id}` is "admin only." Different access policies, different endpoints.
+
+### Password change handled inline in user update
+**Decision:** Password updates flow through the same `PUT /users/{id}` endpoint as other fields. The endpoint detects a `password` field in the payload, hashes it, and stores the hash separately.
+**Alternatives:** A dedicated `POST /users/{id}/change-password` endpoint requiring the old password too.
+**Why:** For an MVP with admin-managed accounts, the simpler approach fits — admins reset passwords; users don't manage their own. If self-service password changes become a requirement, we'd add a dedicated `/users/me/change-password` endpoint that requires the current password (because "user knows current password" is a different trust signal than "admin acts on user's behalf").

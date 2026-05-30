@@ -3,11 +3,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.dependencies import get_current_user, require_admin
 from app.models.customer import Customer
 from app.models.location import Location
+from app.models.user import User
 from app.schemas.location import LocationCreate, LocationUpdate, LocationResponse
 
-router = APIRouter(prefix="/locations", tags=["locations"])
+router = APIRouter(
+    prefix="/locations", 
+    tags=["locations"],
+    dependencies=[Depends(get_current_user)] # auth required for every thing in this router    
+)
 
 
 @router.get("", response_model=List[LocationResponse])
@@ -33,7 +39,11 @@ def get_location(location_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("", response_model=LocationResponse, status_code=status.HTTP_201_CREATED)
-def create_location(payload: LocationCreate, db: Session = Depends(get_db)):
+def create_location(
+    payload: LocationCreate, 
+    db: Session = Depends(get_db), 
+    _admin: User = Depends(require_admin)
+):
     # Validate the parent customer exists and is active
     customer = db.query(Customer).filter(
         Customer.id == payload.customer_id,
@@ -57,6 +67,7 @@ def update_location(
     location_id: int,
     payload: LocationUpdate,
     db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin)
 ):
     location = db.query(Location).filter(
         Location.id == location_id,
@@ -74,7 +85,11 @@ def update_location(
 
 
 @router.delete("/{location_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_location(location_id: int, db: Session = Depends(get_db)):
+def delete_location(
+    location_id: int, 
+    db: Session = Depends(get_db), 
+    _admin: User = Depends(require_admin)
+):
     location = db.query(Location).filter(
         Location.id == location_id,
         Location.is_deleted == False,

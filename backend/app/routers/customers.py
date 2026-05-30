@@ -3,10 +3,16 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.dependencies import get_current_user, require_admin
 from app.models.customer import Customer
+from app.models.user import User
 from app.schemas.customer import CustomerCreate, CustomerUpdate, CustomerResponse
 
-router = APIRouter(prefix="/customers", tags=["customers"])
+router = APIRouter(
+    prefix="/customers", 
+    tags=["customers"],
+    dependencies=[Depends(get_current_user)] # auth required for every thing in this router
+)
 
 
 @router.get("", response_model=List[CustomerResponse])
@@ -27,7 +33,11 @@ def get_customer(customer_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("", response_model=CustomerResponse, status_code=status.HTTP_201_CREATED)
-def create_customer(payload: CustomerCreate, db: Session = Depends(get_db)):
+def create_customer(
+    payload: CustomerCreate, 
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin) # admin-only
+):
     customer = Customer(**payload.model_dump())
     db.add(customer)
     db.commit()
@@ -40,6 +50,7 @@ def update_customer(
     customer_id: int,
     payload: CustomerUpdate,
     db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin) # admin-only
 ):
     customer = db.query(Customer).filter(
         Customer.id == customer_id,
@@ -57,7 +68,11 @@ def update_customer(
 
 
 @router.delete("/{customer_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_customer(customer_id: int, db: Session = Depends(get_db)):
+def delete_customer(
+    customer_id: int, 
+    db: Session = Depends(get_db), 
+    _admin: User = Depends(require_admin)
+):
     """Soft-delete: flips is_deleted to True instead of removing the row."""
     customer = db.query(Customer).filter(
         Customer.id == customer_id,

@@ -24,7 +24,8 @@ Filter the fleet by customer, location, or health status. Drill into any device 
 ### Role-based access in action
 Viewers can see the fleet but can't modify it. Admins see the full management interface.
 
-![Add Device](./docs/screenshots/add_device.png)
+![Add Device Allowed](./docs/screenshots/add_device_admin.png)
+![Add Device Not Allowed](./docs/screenshots/add_device_viewer.png)
 
 ### Database schema
 8 tables with foreign-key relationships, audit timestamps, and soft-delete preservation.

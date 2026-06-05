@@ -2,8 +2,6 @@
 
 A containerized backend platform for managing fleets of customer-installed power analyzers (Janitza UMG, Siemens Sentron PAC, ABB, Carlo Gavazzi) and the service contracts wrapped around them.
 
-Built as a master's elective project at Hochschule Offenburg under Prof. J. Bausch, inspired by real-world digital service platforms for energy monitoring (Messklinik and similar).
-
 ## Screenshots
 
 ### API Documentation
@@ -201,15 +199,7 @@ Every significant technical choice — and the alternatives considered — is do
 - [x] JWT authentication with role-based access
 - [x] Docker Compose infrastructure
 - [x] Idempotent seed data script
-- [ ] Streamlit demo client (login + device list + add device)
+- [x] Streamlit demo client (login + device list + add device)
 - [ ] Automated tests (pytest)
 - [ ] Cascading soft-delete (when a customer is deleted, hide their locations and devices)
 - [ ] Device telemetry ingestion (out of MVP scope; future work)
-
-## Author
-
-Built by Hisham Salih as part of the elective master's course "Applied Data Analysis" at Hochschule Offenburg, Summer Semester 2026.
-
-## License
-
-MIT.

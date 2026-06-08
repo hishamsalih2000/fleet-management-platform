@@ -1,11 +1,15 @@
 # Fleet & Customer Service Management Platform for Energy Monitoring
 
-A containerized backend platform for managing fleets of customer-installed power analyzers (Janitza UMG, Siemens Sentron PAC, ABB, Carlo Gavazzi) and the service contracts wrapped around them.
+A containerized full-stack platform for managing fleets of customer-installed power analyzers (Janitza UMG, Siemens Sentron PAC, ABB, Carlo Gavazzi) and the service contracts wrapped around them.
+
+Developed as a project at **Hochschule Offenburg** in collaboration with a German energy-monitoring services provider, intended for adoption as their operational fleet management system.
+
+A portfolio instance has been deployed to **Microsoft Azure (Germany West Central / Frankfurt)** to validate the architecture's cloud-readiness, see [Cloud Deployment](#cloud-deployment) below.
 
 ## Screenshots
 
 ### API Documentation
-Auto-generated OpenAPI/Swagger interface at `/docs`, including request/response schemas and authentication flow.
+Auto-generated OpenAPI/Swagger interface at `/docs`, including request/response schemas and authentication flow. Shown here served from the live Azure deployment.
 
 ![API Docs](./docs/screenshots/api_docs.png)
 
@@ -42,12 +46,13 @@ Viewers can see the fleet but can't modify it. Admins see the full management in
 - **Audit-safe soft-delete** — devices, customers, and contracts are never permanently removed. Historical data is preserved.
 - **Schema migrations** — Alembic-managed; reversible; reviewable in git diffs.
 - **One-command setup** — `docker compose up`. Reproducible across any machine running Docker.
+- **Cloud-ready** — full stack deployed to Microsoft Azure (Container Apps + managed MySQL + private container registry).
 
 ## Tech Stack
 
 | Layer | Choice | Why |
 |---|---|---|
-| Database | MySQL 8 | mature, well-tooled |
+| Database | MySQL 8 | Mature, well-tooled |
 | Backend | FastAPI (Python 3.12) | Async-capable, auto-generated OpenAPI docs, strong typing |
 | ORM | SQLAlchemy 2.x | Industry standard; integrates with Alembic |
 | Migrations | Alembic | Versioned, reversible schema changes |
@@ -55,10 +60,63 @@ Viewers can see the fleet but can't modify it. Admins see the full management in
 | Auth | JWT (python-jose) + bcrypt (passlib) | Stateless tokens, properly salted hashes |
 | Demo UI | Streamlit | Fast prototyping; talks to API over HTTP |
 | Containerization | Docker Compose | Reproducible local development |
+| Cloud | Microsoft Azure (Container Apps, Database for MySQL Flexible Server, Container Registry) | Managed services; HTTPS by default; one-command teardown |
 
-Full rationale for each choice (including alternatives considered) is in [`decisions.md`](./decisions.md).
+## Cloud Deployment
 
-## Quick Start
+A portfolio instance was deployed to **Microsoft Azure (Germany West Central / Frankfurt)** to validate the architecture's cloud-readiness and demonstrate operation outside the local Docker environment.
+
+### Architecture
+
+```mermaid
+flowchart LR
+    Browser([User Browser])
+
+    subgraph Azure["Azure — Germany West Central"]
+        Frontend["Container App<br/>Streamlit Frontend<br/>:8501"]
+        Backend["Container App<br/>FastAPI Backend<br/>:8000"]
+        DB[("Azure Database for MySQL<br/>Flexible Server")]
+        ACR[/"Container Registry<br/>acrfleetmgmt"/]
+    end
+
+    Browser -->|HTTPS| Frontend
+    Frontend -->|HTTPS REST| Backend
+    Backend -->|TLS 3306| DB
+    ACR -.->|pulls images| Frontend
+    ACR -.->|pulls images| Backend
+
+    classDef azure fill:#e7f0ff,stroke:#0078d4,stroke-width:2px
+    class Frontend,Backend,DB,ACR azure
+```
+
+### Local → Cloud mapping
+
+| Local | Cloud |
+|---|---|
+| MySQL container | Azure Database for MySQL Flexible Server (Burstable B1ms) |
+| FastAPI container | Azure Container App (`ca-fleetmgmt-backend`) |
+| Streamlit container | Azure Container App (`ca-fleetmgmt-frontend`) |
+| Local Docker build | Azure Container Registry (`acrfleetmgmt.azurecr.io`) |
+| `docker-compose.yml` | Azure resource group (`rg-fleetmgmt-prod`) |
+
+### Highlights
+
+- **Single resource group** holds the entire stack — single-command teardown via `az group delete`.
+- **Private container registry** — images authenticated against the Azure subscription, not Docker Hub.
+- **Managed database** — Azure handles patching, backups, and high availability; application code is unchanged from local.
+- **HTTPS by default** — Container Apps issues TLS certificates automatically; no manual cert management.
+- **Auto-scaling** — both Container Apps configured with `min-replicas 1, max-replicas 2`.
+
+
+### Deployment screenshots
+
+![Azure resource group](./docs/screenshots/cloud/azure_resource_group.png)
+*All resources in a single resource group, ready for one-command teardown.*
+
+![Container App overview](./docs/screenshots/cloud/container_app_overview.png)
+*Backend Container App running with public HTTPS ingress on the `germanywestcentral.azurecontainerapps.io` domain.*
+
+## Quick Start (Local Development)
 
 **Prerequisites:** Docker Desktop. Nothing else needs to be installed locally.
 
@@ -78,7 +136,7 @@ Open `.env` and set:
 docker compose up -d --build
 ```
 
-This brings up MySQL and the FastAPI backend. First build takes a couple of minutes; subsequent starts are instant.
+This brings up MySQL, the FastAPI backend, and the Streamlit frontend. First build takes a couple of minutes; subsequent starts are instant.
 
 ### 3. Apply the database schema
 
@@ -104,6 +162,7 @@ Populates the database with realistic German energy customers, locations, device
 
 ### 6. Explore
 
+- Streamlit UI: **http://localhost:8501**
 - API docs: **http://localhost:8000/docs** — interactive Swagger UI
 - Health check: http://localhost:8000/health
 - MySQL: `localhost:3306` (use the credentials from your `.env`)
@@ -122,6 +181,7 @@ Log in via the `/auth/login` endpoint, copy the `access_token` from the response
 > Change all demo passwords before deploying anywhere reachable from the internet.
 
 ## Project Structure
+
 ```text
 .
 ├── backend/
@@ -138,15 +198,22 @@ Log in via the `/auth/login` endpoint, copy the `access_token` from the response
 │   │   └── versions/            # Migration files (version-controlled schema)
 │   ├── Dockerfile
 │   └── requirements.txt
+├── frontend/
+│   ├── streamlit_app.py         # Streamlit demo client
+│   ├── Dockerfile
+│   └── requirements.txt
 ├── database/
 │   ├── er_diagram.png           # Entity-relationship diagram
 │   └── README.md                # Database documentation
-├── frontend/                    # Streamlit demo client (in progress)
+├── docs/
+│   ├── deployment.md            # Step-by-step Azure deployment commands
+│   └── screenshots/             # README screenshots (local + cloud/)
 ├── docker-compose.yml
 ├── .env.example
 ├── decisions.md                 # Architecture decision log
 └── README.md
 ```
+
 ## API Overview
 
 All endpoints are documented interactively at `/docs`. Highlights:
@@ -178,18 +245,7 @@ All endpoints are documented interactively at `/docs`. Highlights:
 
 See [`database/er_diagram.png`](./database/er_diagram.png) for the full schema with relationships.
 
-## Architecture Decisions
 
-Every significant technical choice — and the alternatives considered — is documented in [`decisions.md`](./decisions.md). Topics include:
-
-- Why FastAPI over Flask/Django
-- Why Alembic migrations over a single schema file
-- Why soft-delete instead of hard delete
-- Why bcrypt for passwords
-- Why JWT for stateless auth
-- Why nested response schemas with `joinedload` (N+1 problem)
-- Why router-level auth dependencies
-- Why admin lockout protection
 
 ## Roadmap
 
@@ -199,7 +255,12 @@ Every significant technical choice — and the alternatives considered — is do
 - [x] JWT authentication with role-based access
 - [x] Docker Compose infrastructure
 - [x] Idempotent seed data script
-- [x] Streamlit demo client (login + device list + add device)
+- [x] Streamlit demo client (dashboard + device management + role-aware UI)
+- [x] **Deployment to Microsoft Azure (Container Apps + managed MySQL + Container Registry)**
+- [ ] Infrastructure as Code (Bicep) for one-command redeployment
+- [ ] Internal-only backend ingress with frontend as the sole public surface
+- [ ] Azure Key Vault for secret management (currently via env vars)
+- [ ] Managed identity for ACR pulls (currently admin credentials)
 - [ ] Automated tests (pytest)
 - [ ] Cascading soft-delete (when a customer is deleted, hide their locations and devices)
 - [ ] Device telemetry ingestion (out of MVP scope; future work)
